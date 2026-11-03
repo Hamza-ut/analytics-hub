@@ -7,7 +7,7 @@ from rest_framework.views import APIView
 
 
 from api.v1.accounts.serializers import UserLoginSerializer
-from sso_experiment.oidc_api import (
+from sso_experiment.oidc import (
     build_authorize_url,
     build_logout_url,
     make_code_challenge,

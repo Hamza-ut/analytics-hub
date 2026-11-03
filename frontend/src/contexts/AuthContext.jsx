@@ -41,7 +41,7 @@ export function AuthProvider({ children }) {
     setUser(null);
 
     // 3. End Keycloak's session too: a real page navigation, through the backend
-    window.location.href = `${BACKEND_URL}/api/v1/sso_experiment/logout/`;
+    window.location.href = `${BACKEND_URL}/api/v1/sso_experiment/sso-logout/`;
   }
 
   // Fetch user info whenever the token changes
