@@ -52,7 +52,7 @@ INSTALLED_APPS = [
     "rest_framework",
     "rest_framework.authtoken",
     "corsheaders",  # for frontend-backend communication
-    "sso_experiment",  # for SSO experiment
+    "mozilla_django_oidc",  # for SSO experiment
 ]
 
 MIDDLEWARE = [
@@ -108,30 +108,11 @@ else:
         }
     }
 
-# SSO / OIDC, realm utfake (values come from backend/.env)
-# These names are the ones mozilla-django-oidc reads; our own oidc_api.py uses them too.
-FRONTEND_URL = os.getenv("FRONTEND_URL")
 
-# who our app is
-OIDC_RP_CLIENT_ID = os.getenv("OIDC_RP_CLIENT_ID")
-OIDC_RP_CLIENT_SECRET = os.getenv("OIDC_RP_CLIENT_SECRET")
-OIDC_REDIRECT_URI = os.getenv("OIDC_REDIRECT_URI")
-OIDC_POST_LOGOUT_REDIRECT_URI = os.getenv("OIDC_POST_LOGOUT_REDIRECT_URI")
-
-# Keycloak's addresses
-OIDC_OP_AUTHORIZATION_ENDPOINT = os.getenv("OIDC_OP_AUTHORIZATION_ENDPOINT")
-OIDC_OP_TOKEN_ENDPOINT = os.getenv("OIDC_OP_TOKEN_ENDPOINT")
-OIDC_OP_JWKS_ENDPOINT = os.getenv("OIDC_OP_JWKS_ENDPOINT")
-OIDC_OP_USER_ENDPOINT = os.getenv("OIDC_OP_USER_ENDPOINT")  # used by mozilla only
-OIDC_OP_ISSUER = os.getenv("OIDC_OP_ISSUER")
-OIDC_OP_LOGOUT_ENDPOINT = os.getenv("OIDC_OP_LOGOUT_ENDPOINT")
-
-# mozilla-django-oidc behaviour (decisions, same on every machine)
-OIDC_RP_SIGN_ALGO = "RS256"  # library default is HS256 → would reject Keycloak's tokens
-OIDC_CREATE_USER = False  # only existing Django users may log in (like labid)
-OIDC_USE_PKCE = True  # utfake requires PKCE (S256)
-OIDC_AUTHENTICATION_CALLBACK_URL = "sso_mozilla:callback"  # URL name of mozilla's callback view
-
+AUTHENTICATION_BACKENDS = [
+    "django.contrib.auth.backends.ModelBackend",  # password login (admin, your real Login API)
+    "accounts.sso.SSOOIDCBackend",  # SSO: Keycloak via mozilla-django-oidc
+]
 
 # Password validation
 # https://docs.djangoproject.com/en/4.2/ref/settings/#auth-password-validators
@@ -212,3 +193,7 @@ CSRF_TRUSTED_ORIGINS = [
 SESSION_COOKIE_NAME = "digibio_sid"
 SESSION_COOKIE_AGE = 86400 * 7  # 7 days
 SESSION_SAVE_EVERY_REQUEST = True  # refresh expiry on every request
+
+
+# SSO / OIDC settings live in their own file (like labid's settings/auth.py)
+from config.auth import *  # noqa: E402, F401, F403

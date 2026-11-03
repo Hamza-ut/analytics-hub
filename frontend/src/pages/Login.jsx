@@ -57,8 +57,7 @@ export default function Login() {
   // SSO: a real page navigation (like typing a URL), NOT axios —
   // the browser itself must travel to Django → Keycloak's login page → back.
   function startSsoLogin() {
-    // TODO: put your backend's SSO start URL here, e.g.
-    const ssoLoginUrl = `${BACKEND_URL}/api/v1/sso_experiment/sso-login/`;
+    const ssoLoginUrl = `${BACKEND_URL}/api/v1/accounts/sso/login/`;
 
     if (!ssoLoginUrl) {
       setApiMessage({ type: "error", text: "SSO login URL is not set yet." });
