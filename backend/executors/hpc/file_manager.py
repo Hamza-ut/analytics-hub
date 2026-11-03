@@ -1,13 +1,12 @@
 import os
 import logging
-from dotenv import load_dotenv
+
+from django.conf import settings
 
 from executors.hpc.connection import get_hpc_client
 
-load_dotenv()
-HPC_INPUT_DATA_BASE = os.getenv(
-    "HPC_INPUT_DATA_BASE", "/gpfs/helios/home/hamza/projects/analytics-hub/input_data/"
-)
+# from config/hpc.py
+HPC_INPUT_DATA_BASE = settings.HPC_INPUT_DATA_BASE
 
 logger = logging.getLogger(__name__)
 

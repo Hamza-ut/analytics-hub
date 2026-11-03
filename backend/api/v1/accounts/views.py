@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib.auth import authenticate
 from rest_framework import status
 from rest_framework.authentication import SessionAuthentication, TokenAuthentication
@@ -81,3 +82,13 @@ class UserDetail(APIView):
             },
             status=status.HTTP_200_OK,
         )
+
+
+# Public: tells the frontend whether to show the SSO button (like labid's SSOConfigView).
+# Lives here, not in sso_views.py, so it works even when SSO is switched off.
+class SSOConfig(APIView):
+    authentication_classes = []
+    permission_classes = []
+
+    def get(self, request):
+        return Response({"sso_enabled": settings.SSO_ENABLED})

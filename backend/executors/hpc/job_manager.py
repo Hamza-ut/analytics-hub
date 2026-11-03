@@ -2,21 +2,18 @@ import os
 import json
 import re
 import logging
-from dotenv import load_dotenv
+
+from django.conf import settings
 
 from executors.hpc.connection import get_hpc_client
 
-load_dotenv()
 logger = logging.getLogger(__name__)
 
-HPC_BASE = os.getenv(
-    "HPC_PROJECT_BASE", "/gpfs/helios/home/hamza/projects/analytics-hub"
-)
+# from config/hpc.py
+HPC_BASE = settings.HPC_PROJECT_BASE
 HPC_INPUT_BASE = f"{HPC_BASE}/input_data"
 HPC_OUTPUT_BASE = f"{HPC_BASE}/output_data"
-HPC_DRC_TIMEPOINT_SBATCH = os.getenv(
-    "HPC_DRC_TIMEPOINT_SBATCH", f"{HPC_BASE}/jobs/submit_drc.sh"
-)
+HPC_DRC_TIMEPOINT_SBATCH = settings.HPC_DRC_TIMEPOINT_SBATCH
 
 
 def submit_timepoint_job(project):

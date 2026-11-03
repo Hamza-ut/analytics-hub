@@ -1,5 +1,9 @@
 import os
 
+# SSO on/off switch (like labid's SSO_ENABLED). Off unless .env says SSO_ENABLED=True.
+# When off: no mozilla app, no SSO backend, no SSO URLs, no SSO button (see settings.py, accounts/urls.py).
+SSO_ENABLED = os.getenv("SSO_ENABLED", "False") == "True"
+
 # SSO / OIDC, realm utfake (values come from backend/.env)
 # These names are the ones mozilla-django-oidc reads;
 FRONTEND_URL = os.getenv("FRONTEND_URL")

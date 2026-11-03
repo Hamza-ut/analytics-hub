@@ -40,8 +40,17 @@ export function AuthProvider({ children }) {
     setToken(null);
     setUser(null);
 
-    // 3. End Keycloak's session too: a real page navigation, through the backend
-    window.location.href = `${BACKEND_URL}/api/v1/accounts/sso/logout/`;
+    // 3. If SSO is switched on, end Keycloak's session too (a real page navigation, through the backend).
+    //    If SSO is off, nothing more to do: the caller (Navbar) goes to /login.
+    try {
+      const response = await fetch(`${API_BASE_URL}/accounts/sso/config/`);
+      const { sso_enabled } = await response.json();
+      if (sso_enabled) {
+        window.location.href = `${BACKEND_URL}/api/v1/accounts/sso/logout/`;
+      }
+    } catch (error) {
+      console.error("Could not check SSO status on logout:", error);
+    }
   }
 
   // Fetch user info whenever the token changes

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
@@ -14,6 +14,16 @@ export default function Login() {
   } = useForm();
 
   const [apiMessage, setApiMessage] = useState(null);
+
+  // Is SSO switched on in the backend (SSO_ENABLED)? Only then show the SSO button.
+  const [ssoEnabled, setSsoEnabled] = useState(false);
+
+  useEffect(() => {
+    axios
+      .get(`${API_BASE_URL}/accounts/sso/config/`)
+      .then((response) => setSsoEnabled(response.data.sso_enabled))
+      .catch(() => setSsoEnabled(false)); // backend unreachable → just no SSO button
+  }, []);
 
   const { login } = useAuth();
   const navigate = useNavigate();
@@ -140,39 +150,43 @@ export default function Login() {
         </button>
       </form>
 
-      {/* divider between the two ways to log in */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: "10px",
-          margin: "24px 0",
-          color: "#888",
-          fontSize: "14px",
-        }}
-      >
-        <hr style={{ flex: 1, border: "none", borderTop: "1px solid #ddd" }} />
-        or
-        <hr style={{ flex: 1, border: "none", borderTop: "1px solid #ddd" }} />
-      </div>
+      {ssoEnabled && (
+        <>
+          {/* divider between the two ways to log in */}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "10px",
+              margin: "24px 0",
+              color: "#888",
+              fontSize: "14px",
+            }}
+          >
+            <hr style={{ flex: 1, border: "none", borderTop: "1px solid #ddd" }} />
+            or
+            <hr style={{ flex: 1, border: "none", borderTop: "1px solid #ddd" }} />
+          </div>
 
-      <button
-        type="button"
-        onClick={startSsoLogin}
-        style={{
-          width: "100%",
-          padding: "10px 16px",
-          cursor: "pointer",
-          fontSize: "15px",
-          fontWeight: "bold",
-          color: "#fff",
-          backgroundColor: "#2c5282",
-          border: "none",
-          borderRadius: "6px",
-        }}
-      >
-        Sign in with University account
-      </button>
+          <button
+            type="button"
+            onClick={startSsoLogin}
+            style={{
+              width: "100%",
+              padding: "10px 16px",
+              cursor: "pointer",
+              fontSize: "15px",
+              fontWeight: "bold",
+              color: "#fff",
+              backgroundColor: "#2c5282",
+              border: "none",
+              borderRadius: "6px",
+            }}
+          >
+            Sign in with SSO
+          </button>
+        </>
+      )}
     </div>
   );
 }

@@ -2,9 +2,6 @@ import os
 import logging
 import paramiko
 from django.conf import settings
-from dotenv import load_dotenv
-
-load_dotenv()
 
 logger = logging.getLogger(__name__)
 
@@ -13,12 +10,10 @@ def get_hpc_client():
     """
     Initializes and returns an authenticated Paramiko SSHClient connected to Rocket.
     """
-    hpc_host = os.getenv("HPC_HOST", "rocket.hpc.ut.ee")
-    hpc_username = os.getenv("HPC_USERNAME")
-    env_key_path = os.getenv(
-        "HPC_PRIVATE_KEY_PATH", "~/.ssh/rocket_personal_private.key"
-    )
-    private_key_path = os.path.expanduser(env_key_path)
+    # values (and their defaults) come from config/hpc.py
+    hpc_host = settings.HPC_HOST
+    hpc_username = settings.HPC_USERNAME
+    private_key_path = os.path.expanduser(settings.HPC_PRIVATE_KEY_PATH)
 
     logger.debug(
         f"Attempting HPC connection with Username: {hpc_username} | Key: {private_key_path}"

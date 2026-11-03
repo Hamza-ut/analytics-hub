@@ -52,7 +52,7 @@ INSTALLED_APPS = [
     "rest_framework",
     "rest_framework.authtoken",
     "corsheaders",  # for frontend-backend communication
-    "mozilla_django_oidc",  # for SSO experiment
+    # "mozilla_django_oidc" is added at the end of this file when SSO_ENABLED
 ]
 
 MIDDLEWARE = [
@@ -111,7 +111,7 @@ else:
 
 AUTHENTICATION_BACKENDS = [
     "django.contrib.auth.backends.ModelBackend",  # password login (admin, your real Login API)
-    "accounts.sso.SSOOIDCBackend",  # SSO: Keycloak via mozilla-django-oidc
+    # the SSO backend is added at the end of this file when SSO_ENABLED
 ]
 
 # Password validation
@@ -166,8 +166,7 @@ MEDIA_ROOT = os.path.join(BASE_DIR, "media")
 MEDIA_URL = "/media/"
 
 
-# EXECUTOR BACKEND CONFIGURATION ("localserver", "hpc", or "cloud")
-EXECUTOR_BACKEND = os.getenv("EXECUTOR_BACKEND", "localserver")
+# EXECUTOR BACKEND + HPC settings live in config/hpc.py (imported at the end of this file)
 
 # CELERY CONFIGURATION
 CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL")
@@ -195,5 +194,13 @@ SESSION_COOKIE_AGE = 86400 * 7  # 7 days
 SESSION_SAVE_EVERY_REQUEST = True  # refresh expiry on every request
 
 
+# Execution / HPC settings live in their own file (EXECUTOR_BACKEND, HPC_*)
+from config.hpc import *  # noqa: E402, F401, F403
+
 # SSO / OIDC settings live in their own file (like labid's settings/auth.py)
 from config.auth import *  # noqa: E402, F401, F403
+
+# Switch SSO on only when SSO_ENABLED (from config/auth.py). Off → the app has no SSO at all.
+if SSO_ENABLED:  # noqa: F405
+    INSTALLED_APPS += ["mozilla_django_oidc"]
+    AUTHENTICATION_BACKENDS += ["accounts.sso.SSOOIDCBackend"]
