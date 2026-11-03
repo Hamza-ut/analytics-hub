@@ -108,30 +108,30 @@ else:
         }
     }
 
-# SSO / OIDC (values come from backend/.env)
+# SSO / OIDC, realm utfake (values come from backend/.env)
+# These names are the ones mozilla-django-oidc reads; our own oidc_api.py uses them too.
 FRONTEND_URL = os.getenv("FRONTEND_URL")
 
-# Mockut realm configuration for template based views
+# who our app is
 OIDC_RP_CLIENT_ID = os.getenv("OIDC_RP_CLIENT_ID")
 OIDC_RP_CLIENT_SECRET = os.getenv("OIDC_RP_CLIENT_SECRET")
 OIDC_REDIRECT_URI = os.getenv("OIDC_REDIRECT_URI")
+OIDC_POST_LOGOUT_REDIRECT_URI = os.getenv("OIDC_POST_LOGOUT_REDIRECT_URI")
+
+# Keycloak's addresses
 OIDC_OP_AUTHORIZATION_ENDPOINT = os.getenv("OIDC_OP_AUTHORIZATION_ENDPOINT")
 OIDC_OP_TOKEN_ENDPOINT = os.getenv("OIDC_OP_TOKEN_ENDPOINT")
 OIDC_OP_JWKS_ENDPOINT = os.getenv("OIDC_OP_JWKS_ENDPOINT")
+OIDC_OP_USER_ENDPOINT = os.getenv("OIDC_OP_USER_ENDPOINT")  # used by mozilla only
 OIDC_OP_ISSUER = os.getenv("OIDC_OP_ISSUER")
 OIDC_OP_LOGOUT_ENDPOINT = os.getenv("OIDC_OP_LOGOUT_ENDPOINT")
-OIDC_POST_LOGOUT_REDIRECT_URI = os.getenv("OIDC_POST_LOGOUT_REDIRECT_URI")
 
-# utfake realm configuration for API based views
-OIDC_API_RP_CLIENT_ID = os.getenv("OIDC_API_RP_CLIENT_ID")
-OIDC_API_RP_CLIENT_SECRET = os.getenv("OIDC_API_RP_CLIENT_SECRET")
-OIDC_API_REDIRECT_URI = os.getenv("OIDC_API_REDIRECT_URI")
-OIDC_API_OP_AUTHORIZATION_ENDPOINT = os.getenv("OIDC_API_OP_AUTHORIZATION_ENDPOINT")
-OIDC_API_OP_TOKEN_ENDPOINT = os.getenv("OIDC_API_OP_TOKEN_ENDPOINT")
-OIDC_API_OP_JWKS_ENDPOINT = os.getenv("OIDC_API_OP_JWKS_ENDPOINT")
-OIDC_API_OP_ISSUER = os.getenv("OIDC_API_OP_ISSUER")
-OIDC_API_OP_LOGOUT_ENDPOINT = os.getenv("OIDC_API_OP_LOGOUT_ENDPOINT")
-OIDC_API_POST_LOGOUT_REDIRECT_URI = os.getenv("OIDC_API_POST_LOGOUT_REDIRECT_URI")
+# mozilla-django-oidc behaviour (decisions, same on every machine)
+OIDC_RP_SIGN_ALGO = "RS256"  # library default is HS256 → would reject Keycloak's tokens
+OIDC_CREATE_USER = False  # only existing Django users may log in (like labid)
+OIDC_USE_PKCE = True  # utfake requires PKCE (S256)
+OIDC_AUTHENTICATION_CALLBACK_URL = "sso_mozilla:callback"  # URL name of mozilla's callback view
+
 
 # Password validation
 # https://docs.djangoproject.com/en/4.2/ref/settings/#auth-password-validators
