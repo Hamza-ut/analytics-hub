@@ -76,16 +76,78 @@ Each Django app keeps its **models and logic**; the matching **views/serializers
 
 ## API
 
-All endpoints are under `/api/v1/` and use **DRF token auth** (`Authorization: Token <key>`), except login,
-signup and the SSO redirects.
+All endpoints are under `/api/v1/`. Protected ones need **DRF token auth**: `Authorization: Token <key>`.
 
-| Prefix | Endpoints |
-|---|---|
-| `accounts/` | `signup/`, `login/`, `logout/`, `user/`, `sso/config/` · when SSO is on: `sso/login/`, `sso/callback/`, `sso/logout/` |
-| `uploads/` | `file/`, `file/<upload_id>/`, `file/<upload_id>/download/`, `all/`, `stats/` |
-| `projects/` | `workflows/`, `create/`, `all/` |
-| `workflows/timepoint/` | `config/<project_id>/`, `execute/<project_id>/`, `results/<project_id>/` |
-| `workflows/strainqc/` | `config/<project_id>/`, `execute/<project_id>/`, `results/<project_id>/` |
+### Accounts
+
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| POST | `accounts/signup/` | — | register a new user |
+| POST | `accounts/login/` | — | password login → returns the token |
+| POST | `accounts/logout/` | ✓ | delete the token |
+| GET | `accounts/user/` | ✓ | the logged-in user |
+| GET | `accounts/sso/config/` | — | `{"sso_enabled": true/false}` |
+| GET | `accounts/sso/login/` · `sso/callback/` · `sso/logout/` | — | SSO browser redirects, only when SSO is on — see [SSO.md](SSO.md) |
+
+### Uploads
+
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| POST | `uploads/file/` | ✓ | upload a file (CSV, FASTQ, FASTQ.GZ, …; max 10 GB) |
+| GET | `uploads/file/<upload_id>/` | ✓ | file metadata |
+| DELETE | `uploads/file/<upload_id>/` | ✓ | delete a file (blocked if a project uses it) |
+| GET | `uploads/file/<upload_id>/download/` | ✓ | download the file |
+| GET | `uploads/all/` | ✓ | the user's files |
+| GET | `uploads/stats/` | ✓ | storage usage |
+
+After upload, a Celery task verifies the MD5: status `UPLOADING → UPLOADED` (or `FAILED`). Only `UPLOADED`
+files can be attached to a project.
+
+### Projects
+
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| GET | `projects/workflows/` | ✓ | available workflows |
+| POST | `projects/create/` | ✓ | create a project, body `{"workflow": "drctimepoint"}` (or `"strainqc"`) |
+| GET | `projects/all/` | ✓ | the user's projects |
+| GET | `projects/project/<project_id>/` | ✓ | project details and status |
+| DELETE | `projects/project/<project_id>/` | ✓ | delete a project (and its run and results) |
+
+Project status: `CREATED → QUEUED → RUNNING → SUCCESS / FAILED`.
+
+### Workflows
+
+Each workflow has the same three endpoints, under `workflows/timepoint/` (DRC Optimal Timepoint) and
+`workflows/strainqc/` (Strain QC):
+
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| POST / GET | `config/<project_id>/` | ✓ | attach / read the run configuration |
+| POST | `execute/<project_id>/` | ✓ | queue the analysis |
+| GET | `results/<project_id>/` | ✓ | the results |
+
+Timepoint configuration body:
+
+```json
+{
+  "file": "upl_abc123",
+  "group_fields": ["Condition", "Ratio"],
+  "dose_field": "XMIC",
+  "od_field": "Raw_od",
+  "time_field": "hour",
+  "top_n": 2
+}
+```
+
+### A typical run
+
+1. upload a file — `POST uploads/file/`
+2. wait for `UPLOADED` — `GET uploads/file/<upload_id>/`
+3. create a project — `POST projects/create/`
+4. attach the configuration — `POST workflows/timepoint/config/<project_id>/`
+5. start it — `POST workflows/timepoint/execute/<project_id>/`
+6. poll the status — `GET projects/project/<project_id>/`
+7. fetch the results — `GET workflows/timepoint/results/<project_id>/`
 
 ---
 
