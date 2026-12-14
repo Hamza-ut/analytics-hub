@@ -85,7 +85,6 @@ class UserDetail(APIView):
 
 
 # Public: tells the frontend whether to show the SSO button (like labid's SSOConfigView).
-# Lives here, not in sso_views.py, so it works even when SSO is switched off.
 class SSOConfig(APIView):
     authentication_classes = []
     permission_classes = []

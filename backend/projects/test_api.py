@@ -1,0 +1,170 @@
+from rest_framework.test import APITestCase
+from django.contrib.auth.models import User
+from projects.models import Project, Workflow
+from rest_framework.authtoken.models import Token
+
+
+class BaseAPITest(APITestCase):
+    def setUp(self):
+        super().setUp()
+        # two workflows
+        self.wf1 = Workflow.objects.create(name="timepoint", display_name="Timepoint")
+        self.wf2 = Workflow.objects.create(name="strainqc", display_name="StrainQC")
+
+        # one super user and three regular users
+        self.admin = User.objects.create_superuser(username="admin", password="pass")
+        self.admin_token = Token.objects.create(user=self.admin)
+
+        self.carol = User.objects.create_user(username="carol", password="pass")
+        self.carol_token = Token.objects.create(user=self.carol)
+
+        self.alice = User.objects.create_user(username="alice", password="pass")
+        self.alice_token = Token.objects.create(user=self.alice)
+
+        self.bob = User.objects.create_user(username="bob", password="pass")
+        self.bob_token = Token.objects.create(user=self.bob)
+
+
+class TestWorkflowList(BaseAPITest):
+    def test_requires_login(self):
+        response = self.client.get("/api/v1/projects/workflows/")
+        self.assertEqual(response.status_code, 401)
+
+    def test_user_sees_all_workflows(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.carol_token.key}")
+        response = self.client.get("/api/v1/projects/workflows/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 2)
+
+
+class TestCreateProject(BaseAPITest):
+    def test_requires_login(self):
+        response = self.client.post("/api/v1/projects/create/")
+        self.assertEqual(response.status_code, 401)
+
+    def test_missing_workflow_returns_400(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.carol_token.key}")
+        response = self.client.post("/api/v1/projects/create/", {})
+        self.assertEqual(response.status_code, 400)
+
+    def test_user_creates_project_with_valid_workflow(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.carol_token.key}")
+        response = self.client.post(
+            "/api/v1/projects/create/",
+            {"workflow": self.wf1.name},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201)
+        new_id = response.data["project_id"]
+        project = Project.objects.get(project_id=new_id)
+        self.assertEqual(project.user, self.carol)  # it belongs to carol
+        self.assertEqual(project.workflow, self.wf1)  # with the workflow she asked for
+
+    def test_inactive_workflow_returns_400(self):
+        # switch the strainqc workflow off (only in the test database)
+        self.wf2.is_active = False
+        self.wf2.save()
+
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.carol_token.key}")
+        response = self.client.post(
+            "/api/v1/projects/create/",
+            {"workflow": self.wf2.name},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("workflow", response.data)  # the error is about the workflow
+        self.assertFalse(
+            Project.objects.filter(user=self.carol).exists()
+        )  # nothing was saved
+
+
+class TestProjectDetail(BaseAPITest):
+    def setUp(self):
+        super().setUp()
+        self.alice_project = Project.objects.create(user=self.alice, workflow=self.wf1)
+        self.url = f"/api/v1/projects/project/{self.alice_project.project_id}/"
+
+    def test_requires_login(self):
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 401)
+
+    def test_owner_can_view_own_project(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.alice_token.key}")
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["project_id"], self.alice_project.project_id)
+
+    def test_other_user_gets_404(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.bob_token.key}")
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 404)
+
+    def test_superuser_can_view_any_project(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.admin_token.key}")
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["project_id"], self.alice_project.project_id)
+
+    def test_unknown_project_id_returns_404(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.admin_token.key}")
+        response = self.client.get("/api/v1/projects/project/prj_abc/")
+        self.assertEqual(response.status_code, 404)
+
+    def test_owner_can_delete_own_project(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.alice_token.key}")
+        response = self.client.delete(self.url)
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(
+            Project.objects.filter(project_id=self.alice_project.project_id).exists()
+        )
+
+    def test_other_user_cannot_delete_project(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.bob_token.key}")
+        response = self.client.delete(self.url)
+        self.assertEqual(response.status_code, 404)
+        self.assertTrue(
+            Project.objects.filter(project_id=self.alice_project.project_id).exists()
+        )
+
+
+class TestProjectsList(BaseAPITest):
+    def setUp(self):
+        super().setUp()
+        # two timepoint projects created by regular users(admin count both and normal users see only their own)
+        self.alice_project = Project.objects.create(user=self.alice, workflow=self.wf1)
+        self.bob_project = Project.objects.create(user=self.bob, workflow=self.wf1)
+
+    def test_requires_login(self):
+        response = self.client.get("/api/v1/projects/all/")
+        self.assertEqual(response.status_code, 401)
+
+    def test_normal_user_without_projects_gets_empty_list(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.carol_token.key}")
+        response = self.client.get("/api/v1/projects/all/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, [])
+
+    def test_normal_user_sees_only_own_projects(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.alice_token.key}")
+        response = self.client.get("/api/v1/projects/all/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]["project_id"], self.alice_project.project_id)
+
+    def test_superuser_sees_all_projects_newest_first(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.admin_token.key}")
+        response = self.client.get("/api/v1/projects/all/")
+
+        self.assertEqual(response.status_code, 200)
+        # admin does not have any project, but he can see alice and bob projects
+        self.assertEqual(len(response.data), 2)
+        returned_ids = [p["project_id"] for p in response.data]
+        self.assertIn(self.alice_project.project_id, returned_ids)
+        self.assertIn(self.bob_project.project_id, returned_ids)
+
+        # return decending projects
+        dates = [p["created_at"] for p in response.data]
+        self.assertEqual(dates, sorted(dates, reverse=True))

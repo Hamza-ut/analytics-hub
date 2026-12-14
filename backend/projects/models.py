@@ -10,14 +10,21 @@ def generate_project_id():
     return f"prj_{secrets.token_hex(3).lower()}"
 
 
-class Workflow(models.Model):
+class Timestamped(models.Model):
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        abstract = True  # ← "I am NOT a table"
+
+
+class Workflow(Timestamped):
     workflow_id = models.CharField(
         max_length=20, unique=True, blank=True, editable=False
     )
     name = models.CharField(max_length=50, unique=True)
     display_name = models.CharField(max_length=100)
     description = models.TextField(blank=True)
-    created_at = models.DateTimeField(auto_now_add=True)
+
     is_active = models.BooleanField(default=True)
 
     def save(self, *args, **kwargs):
@@ -33,7 +40,17 @@ class Workflow(models.Model):
         return self.display_name
 
 
-class Project(models.Model):
+class ProjectQuerySet(models.QuerySet):
+    def visible_to(self, user):
+        if user.is_superuser:
+            return self
+        else:
+            return self.filter(user=user)
+
+
+class Project(Timestamped):
+    objects = ProjectQuerySet.as_manager()  # this line puts for_user on Project.objects
+
     STATUS_CHOICES = [
         ("CREATED", "Created"),
         ("QUEUED", "Queued"),
@@ -57,7 +74,7 @@ class Project(models.Model):
         related_name="projects",
     )
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="CREATED")
-    created_at = models.DateTimeField(auto_now_add=True)
+
     started_at = models.DateTimeField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)
     duration = models.DurationField(null=True, blank=True)
