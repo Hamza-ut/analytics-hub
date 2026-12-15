@@ -14,5 +14,5 @@ urlpatterns = [
 # SSO login/callback/logout exist only when SSO is switched on (SSO_ENABLED in .env)
 if settings.SSO_ENABLED:
     urlpatterns += [
-        path("sso/", include("api.v1.accounts.sso_urls")),  # /api/v1/accounts/sso/...
+        path("sso/", include("accounts.api.sso_urls")),  # /api/v1/accounts/sso/...
     ]

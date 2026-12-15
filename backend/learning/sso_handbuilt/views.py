@@ -6,7 +6,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 
-from api.v1.accounts.serializers import UserLoginSerializer
+from accounts.api.serializers import UserLoginSerializer
 from accounts.oidc import (
     build_authorize_url,
     build_logout_url,
