@@ -22,7 +22,7 @@ def timepoint_run_celery(project_id: str):
         return
 
     # 2. Mark START: Set started_at timestamp & trigger 'starting' notification
-    project.status = "RUNNING"
+    project.status = Project.Status.RUNNING
     project.started_at = timezone.now()
     project.save(update_fields=["status", "started_at"])
 
@@ -58,7 +58,7 @@ def timepoint_run_celery(project_id: str):
         )
 
         # 7. Mark SUCCESS: Calculate completed_at and duration
-        project.status = "SUCCESS"
+        project.status = Project.Status.SUCCESS
         project.completed_at = timezone.now()
         project.duration = project.completed_at - project.started_at
         project.save(update_fields=["status", "completed_at", "duration"])
@@ -71,7 +71,7 @@ def timepoint_run_celery(project_id: str):
         logger.exception(f"[TimepointTask] Processing failed for {project_id}: {e}")
 
         # 9. Mark FAILURE: Update error_message, calculate completed_at and duration
-        project.status = "FAILED"
+        project.status = Project.Status.FAILED
         project.error_message = str(e)
         project.completed_at = timezone.now()
         if project.started_at:

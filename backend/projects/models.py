@@ -1,9 +1,6 @@
 import secrets
-import logging
 from django.db import models
-from django.contrib.auth.models import User
-
-logger = logging.getLogger(__name__)
+from django.conf import settings
 
 
 def generate_project_id():
@@ -49,17 +46,15 @@ class ProjectQuerySet(models.QuerySet):
 
 
 class Project(Timestamped):
-    objects = ProjectQuerySet.as_manager()  # this line puts for_user on Project.objects
+    objects = ProjectQuerySet.as_manager()
 
-    STATUS_CHOICES = [
-        ("CREATED", "Created"),
-        ("QUEUED", "Queued"),
-        ("RUNNING", "Running"),
-        ("FAILED", "Failed"),
-        ("SUCCESS", "Success"),
-    ]
+    class Status(models.TextChoices):
+        CREATED = "CREATED", "Created"
+        QUEUED = "QUEUED", "Queued"
+        RUNNING = "RUNNING", "Running"
+        FAILED = "FAILED", "Failed"
+        SUCCESS = "SUCCESS", "Success"
 
-    id = models.BigAutoField(primary_key=True)
     project_id = models.CharField(
         max_length=20, unique=True, default=generate_project_id, editable=False
     )
@@ -69,12 +64,13 @@ class Project(Timestamped):
         related_name="projects",
     )
     user = models.ForeignKey(
-        User,
+        settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="projects",
     )
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="CREATED")
-
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.CREATED
+    )
     started_at = models.DateTimeField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)
     duration = models.DurationField(null=True, blank=True)

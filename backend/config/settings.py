@@ -114,6 +114,18 @@ AUTHENTICATION_BACKENDS = [
     # the SSO backend is added at the end of this file when SSO_ENABLED
 ]
 
+# This makes each view protectedand require login by default so i dont have to manually add authentication_classes and permission_classes to every view.
+# Public views opt out with authentication_classes = [] and permission_classes = [].
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework.authentication.TokenAuthentication",
+        "rest_framework.authentication.SessionAuthentication",
+    ],
+    "DEFAULT_PERMISSION_CLASSES": [
+        "rest_framework.permissions.IsAuthenticated",
+    ],
+}
+
 # Password validation
 # https://docs.djangoproject.com/en/4.2/ref/settings/#auth-password-validators
 

@@ -88,14 +88,14 @@ class RunExecute(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        if project.status in ("QUEUED", "RUNNING"):
+        if project.status in (Project.Status.QUEUED, Project.Status.RUNNING):
             return Response(
                 {"error": f"Project is already {project.status.lower()}."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
         task = timepoint_run_celery.delay(project_id)
-        project.status = "QUEUED"
+        project.status = Project.Status.QUEUED
         project.executor_job_id = task.id
         project.save(update_fields=["status", "executor_job_id"])
 

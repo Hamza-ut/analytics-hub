@@ -14,9 +14,6 @@ class WorkflowSerializer(serializers.ModelSerializer):
             "is_active",
         )
 
-    def create(self, validated_data):
-        return Workflow.objects.create(**validated_data)
-
 
 class ProjectSerializer(serializers.ModelSerializer):
     # It is used for read-only fields, which is suitable for displaying data in API responses.
@@ -36,7 +33,6 @@ class ProjectSerializer(serializers.ModelSerializer):
     class Meta:
         model = Project
         fields = [
-            "id",
             "project_id",
             "workflow",
             "status",

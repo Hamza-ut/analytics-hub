@@ -5,6 +5,8 @@ import requests
 from datetime import timedelta
 from django.utils import timezone
 
+from projects.models import Project
+
 logger = logging.getLogger(__name__)
 
 _slack_webhook = os.getenv("SLACK_WEBHOOK_URL")
@@ -17,10 +19,10 @@ def is_stuck(project):
       - QUEUED for more than 5 minutes (worker probably never picked it up)
       - RUNNING for more than 4 hours (worker likely crashed mid-run)
     """
-    if project.status == "QUEUED":
+    if project.status == Project.Status.QUEUED:
         return (timezone.now() - project.created_at) > timedelta(minutes=5)
 
-    if project.status == "RUNNING" and project.started_at:
+    if project.status == Project.Status.RUNNING and project.started_at:
         return (timezone.now() - project.started_at) > timedelta(hours=4)
 
     return False
