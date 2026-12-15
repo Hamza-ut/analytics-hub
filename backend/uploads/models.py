@@ -1,6 +1,6 @@
 import secrets
 from django.db import models
-from django.contrib.auth.models import User
+from django.conf import settings
 from django.core.exceptions import ValidationError
 
 
@@ -12,7 +12,17 @@ def upload_file_path(instance, filename):
     return f"input/{instance.upload_id}/{filename}"
 
 
+class FileQuerySet(models.QuerySet):
+    def visible_to(self, user):
+        if user.is_superuser:
+            return self
+        else:
+            return self.filter(user=user)
+
+
 class File(models.Model):
+    objects = FileQuerySet.as_manager()
+
     STATUS_CHOICES = [
         ("UPLOADING", "Uploading/Processing"),
         ("UPLOADED", "Uploaded & Verified"),
@@ -26,7 +36,9 @@ class File(models.Model):
         default=generate_upload_id,
         editable=False,
     )
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="files")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="files"
+    )
     file = models.FileField(upload_to=upload_file_path)
     original_filename = models.TextField()
     file_size = models.BigIntegerField(null=True, blank=True)

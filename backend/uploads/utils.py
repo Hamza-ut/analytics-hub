@@ -1,8 +1,22 @@
 # uploads/utils.py
 import hashlib
 
+ALLOWED_EXTENSIONS = [
+    "csv",
+    "fastq",
+    "fastq.gz",
+    "fq",
+    "fq.gz",
+    "fasta",
+    "fna",
+    "fa",
+    "gbk",
+    "gb",
+    "genbank",
+]
+MAX_FILE_SIZE = 10 * 1024 * 1024 * 1024
 
-# uploads/utils.py
+
 def human_readable_size(size_bytes: int) -> str:
     """
     Convert a file size in bytes to a human-readable string. Automatically chooses B, KB, MB, GB, TB.
@@ -28,30 +42,19 @@ def calculate_md5(file_obj):
     return md5_hash.hexdigest()
 
 
-ALLOWED_EXTENSIONS = [
-    "csv",
-    "fastq",
-    "fastq.gz",
-    "fq",
-    "fq.gz",
-    "fasta",
-    "fna",
-    "fa",
-    "gbk",
-    "gb",
-    "genbank",
-]
-MAX_FILE_SIZE = 10 * 1024 * 1024 * 1024
-
-
 def get_file_extension(file_obj):
     # Use the 'name' attribute of the uploaded file
     filename = getattr(file_obj, "name", None)
     if not filename:
         return ""  # fallback if name is missing
+
     # Extract the extension
-    ext = filename.split(".")[-1].lower()  # simple split, robust even if multiple dots
-    return ext
+    parts = filename.lower().split(".")
+
+    if len(parts) > 2 and parts[-1] == "gz":
+        return ".".join(parts[-2:])  # ["fastq", "gz"] → "fastq.gz"
+
+    return parts[-1]  # normal case: "data.csv" → "csv"
 
 
 def allowed_extension_and_size_check(
@@ -66,7 +69,8 @@ def allowed_extension_and_size_check(
     if ext not in allowed_extensions:
         return (
             False,
+            "invalid_extension",
             f"File type .{ext} is not allowed. Allowed: {', '.join(allowed_extensions)}",
         )
 
-    return True, None
+    return True, None, None

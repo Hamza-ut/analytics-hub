@@ -28,32 +28,40 @@ class BaseAPITest(APITestCase):
 
 
 class TestWorkflowList(BaseAPITest):
+    def setUp(self):
+        super().setUp()
+        self.url = "/api/v1/projects/workflows/"
+
     def test_requires_login(self):
-        response = self.client.get("/api/v1/projects/workflows/")
+        response = self.client.get(self.url)
         self.assertEqual(response.status_code, 401)
 
     def test_user_sees_all_workflows(self):
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.carol_token.key}")
-        response = self.client.get("/api/v1/projects/workflows/")
+        response = self.client.get(self.url)
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.data), 2)
 
 
 class TestCreateProject(BaseAPITest):
+    def setUp(self):
+        super().setUp()
+        self.url = "/api/v1/projects/create/"
+
     def test_requires_login(self):
-        response = self.client.post("/api/v1/projects/create/")
+        response = self.client.post(self.url)
         self.assertEqual(response.status_code, 401)
 
     def test_missing_workflow_returns_400(self):
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.carol_token.key}")
-        response = self.client.post("/api/v1/projects/create/", {})
+        response = self.client.post(self.url, {})
         self.assertEqual(response.status_code, 400)
 
     def test_user_creates_project_with_valid_workflow(self):
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.carol_token.key}")
         response = self.client.post(
-            "/api/v1/projects/create/",
+            self.url,
             {"workflow": self.wf1.name},
             format="json",
         )
@@ -70,7 +78,7 @@ class TestCreateProject(BaseAPITest):
 
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.carol_token.key}")
         response = self.client.post(
-            "/api/v1/projects/create/",
+            self.url,
             {"workflow": self.wf2.name},
             format="json",
         )
@@ -133,24 +141,25 @@ class TestProjectDetail(BaseAPITest):
 class TestProjectsList(BaseAPITest):
     def setUp(self):
         super().setUp()
+        self.url = "/api/v1/projects/all/"
         # two timepoint projects created by regular users(admin count both and normal users see only their own)
         self.alice_project = Project.objects.create(user=self.alice, workflow=self.wf1)
         self.bob_project = Project.objects.create(user=self.bob, workflow=self.wf1)
 
     def test_requires_login(self):
-        response = self.client.get("/api/v1/projects/all/")
+        response = self.client.get(self.url)
         self.assertEqual(response.status_code, 401)
 
     def test_normal_user_without_projects_gets_empty_list(self):
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.carol_token.key}")
-        response = self.client.get("/api/v1/projects/all/")
+        response = self.client.get(self.url)
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data, [])
 
     def test_normal_user_sees_only_own_projects(self):
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.alice_token.key}")
-        response = self.client.get("/api/v1/projects/all/")
+        response = self.client.get(self.url)
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.data), 1)
@@ -158,7 +167,7 @@ class TestProjectsList(BaseAPITest):
 
     def test_superuser_sees_all_projects_newest_first(self):
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.admin_token.key}")
-        response = self.client.get("/api/v1/projects/all/")
+        response = self.client.get(self.url)
 
         self.assertEqual(response.status_code, 200)
         # admin does not have any project, but he can see alice and bob projects

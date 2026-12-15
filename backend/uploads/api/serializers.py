@@ -32,9 +32,9 @@ class FileSerializer(serializers.ModelSerializer):
 
     def validate_file(self, value):
         # We check file size and allowed extensions.
-        is_valid, error_msg = allowed_extension_and_size_check(value)
+        is_valid, error_code, error_msg = allowed_extension_and_size_check(value)
         if not is_valid:
-            raise serializers.ValidationError(error_msg)
+            raise serializers.ValidationError(error_msg, code=error_code)
         return value
 
     def create(self, validated_data):

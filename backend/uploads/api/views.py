@@ -16,62 +16,31 @@ from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
 from django.db.models import Count, Sum
 
+from rest_framework.generics import ListAPIView, CreateAPIView, RetrieveDestroyAPIView
+import logging
 
-class Upload(APIView):
-    authentication_classes = [TokenAuthentication, SessionAuthentication]
-    permission_classes = [IsAuthenticated]
+logger = logging.getLogger(__name__)
 
-    def post(self, request):
+
+class Upload(CreateAPIView):
+    serializer_class = FileSerializer
+
+    def perform_create(self, serializer):
+        file_instance = serializer.save()
         try:
-            # 1. Validate incoming data
-            serializer = FileSerializer(data=request.data, context={"request": request})
-
-            # Returns 400 Bad Request with field errors if input is bad
-            if not serializer.is_valid():
-                return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-
-            # 2. Save and trigger task
-            file_instance = serializer.save()
-            try:
-                celery_upload_file_md5.delay(file_instance.id)
-            except Exception as task_err:
-                # Log the warning without breaking the HTTP request
-                print(f"[WARNING] Task dispatch failed: {task_err}")
-
-            return Response(serializer.data, status=status.HTTP_202_ACCEPTED)
-
-        except (APIException, Http404):
-            # Let DRF handle standard HTTP errors (400, 401, 403, 404)
-            raise
-
-        except Exception:
-            return Response(
-                {"error": "An error occurred while uploading the file."},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            celery_upload_file_md5.delay(file_instance.id)
+        except Exception as task_err:
+            # file is saved; only the MD5 job failed to queue → it stays UPLOADING
+            logger.warning(
+                f"Could not queue MD5 task for file {file_instance.upload_id}: {task_err}"
             )
 
 
-class FilesList(APIView):
-    authentication_classes = [TokenAuthentication, SessionAuthentication]
-    permission_classes = [IsAuthenticated]
+class FilesList(ListAPIView):
+    serializer_class = FileSerializer
 
-    def get(self, request):
-        try:
-            files = (
-                File.objects.all()
-                if request.user.is_superuser
-                else File.objects.filter(user=request.user)
-            )
-            serializer = FileSerializer(files, many=True)
-            return Response(serializer.data, status=status.HTTP_200_OK)
-        except (APIException, Http404):
-            # Let DRF handle standard HTTP errors (400, 401, 403, 404)
-            raise
-        except Exception:
-            return Response(
-                {"error": "An error occurred while fetching files."},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            )
+    def get_queryset(self):
+        return File.objects.visible_to(self.request.user).order_by("-uploaded_at")
 
 
 class FileStats(APIView):
