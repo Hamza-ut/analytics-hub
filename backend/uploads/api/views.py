@@ -11,7 +11,8 @@ from uploads.tasks import celery_upload_file_md5
 from uploads.services import delete_file, stream_file
 from uploads.models import File
 
-from django.core.exceptions import ValidationError
+from django.db.models import ProtectedError
+from rest_framework.exceptions import ValidationError
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
 from django.db.models import Count, Sum
@@ -107,64 +108,81 @@ class FileDownload(APIView):
             )
 
 
-class FileDetail(APIView):
-    authentication_classes = [TokenAuthentication, SessionAuthentication]
-    permission_classes = [IsAuthenticated]
+class FileDetail(RetrieveDestroyAPIView):
+    serializer_class = FileSerializer
 
-    # Shared helper: gets object or raises standard DRF HTTP exceptions automatically
-    def get_object(self, request, upload_id):
-        # 1. If missing, raises Http404 -> DRF turns it into HTTP 404 Not Found automatically
-        file_obj = get_object_or_404(File, upload_id=upload_id)
+    lookup_field = "upload_id"
 
-        # 2. If wrong user, raise PermissionDenied -> DRF turns it into HTTP 403 Forbidden automatically
-        if file_obj.user != request.user and not request.user.is_superuser:
-            raise PermissionDenied(
-                "You do not have permission to access or delete this file."
-            )
+    def get_queryset(self):
+        return File.objects.visible_to(self.request.user)
 
-        return file_obj
-
-    def get(self, request, upload_id):
+    def perform_destroy(self, instance):
         try:
-            file_obj = self.get_object(request, upload_id)
-            serializer = FileSerializer(file_obj)
-            return Response(serializer.data, status=status.HTTP_200_OK)
-
-        except (APIException, Http404):
-            raise
-        except Exception:
-            return Response(
-                {"error": "An unexpected server error occurred."},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            instance.delete()
+        except ProtectedError:
+            raise ValidationError(
+                {"detail": "Cannot delete file: it is used by one or more projects."}
             )
 
-    def delete(self, request, upload_id):
-        try:
-            file_obj = self.get_object(request, upload_id)
 
-            if file_obj.timepoint_runs.exists():
-                return Response(
-                    {
-                        "error": "Locked",
-                        "message": f"Cannot delete '{file_obj.original_filename}': It is being used by one or more projects.",
-                    },
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
+# class FileDetail(APIView):
+#     authentication_classes = [TokenAuthentication, SessionAuthentication]
+#     permission_classes = [IsAuthenticated]
 
-            delete_file(file_obj)
-            return Response(
-                {"message": "File deleted successfully."}, status=status.HTTP_200_OK
-            )
+#     # Shared helper: gets object or raises standard DRF HTTP exceptions automatically
+#     def get_object(self, request, upload_id):
+#         # 1. If missing, raises Http404 -> DRF turns it into HTTP 404 Not Found automatically
+#         file_obj = get_object_or_404(File, upload_id=upload_id)
 
-        except (APIException, Http404):
-            raise
-        except ValidationError as e:
-            return Response(
-                {"error": str(e.message)},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        except Exception:
-            return Response(
-                {"error": "An unexpected server error occurred."},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            )
+#         # 2. If wrong user, raise PermissionDenied -> DRF turns it into HTTP 403 Forbidden automatically
+#         if file_obj.user != request.user and not request.user.is_superuser:
+#             raise PermissionDenied(
+#                 "You do not have permission to access or delete this file."
+#             )
+
+#         return file_obj
+
+#     def get(self, request, upload_id):
+#         try:
+#             file_obj = self.get_object(request, upload_id)
+#             serializer = FileSerializer(file_obj)
+#             return Response(serializer.data, status=status.HTTP_200_OK)
+
+#         except (APIException, Http404):
+#             raise
+#         except Exception:
+#             return Response(
+#                 {"error": "An unexpected server error occurred."},
+#                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+#             )
+
+#     def delete(self, request, upload_id):
+#         try:
+#             file_obj = self.get_object(request, upload_id)
+
+#             if file_obj.timepoint_runs.exists():
+#                 return Response(
+#                     {
+#                         "error": "Locked",
+#                         "message": f"Cannot delete '{file_obj.original_filename}': It is being used by one or more projects.",
+#                     },
+#                     status=status.HTTP_400_BAD_REQUEST,
+#                 )
+
+#             delete_file(file_obj)
+#             return Response(
+#                 {"message": "File deleted successfully."}, status=status.HTTP_200_OK
+#             )
+
+#         except (APIException, Http404):
+#             raise
+#         except ValidationError as e:
+#             return Response(
+#                 {"error": str(e.message)},
+#                 status=status.HTTP_400_BAD_REQUEST,
+#             )
+#         except Exception:
+#             return Response(
+#                 {"error": "An unexpected server error occurred."},
+#                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+#             )

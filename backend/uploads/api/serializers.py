@@ -47,5 +47,5 @@ class FileSerializer(serializers.ModelSerializer):
             file=uploaded_file,
             original_filename=uploaded_file.name,
             file_size=uploaded_file.size,
-            status="UPLOADING",  # It's waiting for the background worker
+            status=File.Status.UPLOADING,  # It's waiting for the background worker
         )

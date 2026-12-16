@@ -97,10 +97,10 @@ carries the OIDC values. Keycloak's access and refresh tokens are not stored or 
 | Settings | `config/settings.py` | imports `config/auth.py` at the end; **if `SSO_ENABLED`** adds `mozilla_django_oidc` and the SSO backend | `labid/settings/base.py` |
 | Logic | `accounts/sso.py` | `SSOOIDCBackend`: matches the Keycloak user to a Django user by **username** | `core/auth/sso.py` |
 | Logic | `accounts/oidc.py` | hand-written OIDC helpers. Live use: `build_logout_url`; the rest is the learning reference | — |
-| HTTP | `api/v1/accounts/sso_views.py` | `SSOCallbackView` (how a login ends) and `SSOLogout` | `core/api/sso.py` |
-| HTTP | `api/v1/accounts/sso_urls.py` | `login/`, `callback/`, `logout/` (namespace `sso`) | `core/urls_sso.py` |
-| HTTP | `api/v1/accounts/urls.py` | always `sso/config/`; **if `SSO_ENABLED`** `path("sso/", include(...sso_urls))` | `labid/urls.py` |
-| HTTP | `api/v1/accounts/views.py` → `SSOConfig` | `{"sso_enabled": …}`; lives here so it works with SSO off | `core/api/sso.py` `SSOConfigView` |
+| HTTP | `accounts/api/sso_views.py` | `SSOCallbackView` (how a login ends) and `SSOLogout` | `core/api/sso.py` |
+| HTTP | `accounts/api/sso_urls.py` | `login/`, `callback/`, `logout/` (namespace `sso`) | `core/urls_sso.py` |
+| HTTP | `accounts/api/urls.py` | always `sso/config/`; **if `SSO_ENABLED`** `path("sso/", include(...sso_urls))` | `labid/urls.py` |
+| HTTP | `accounts/api/views.py` → `SSOConfig` | `{"sso_enabled": …}`; lives here so it works with SSO off | `core/api/sso.py` `SSOConfigView` |
 | Frontend | `frontend/src/pages/Login.jsx` | asks `sso/config/`; shows **Sign in with SSO** only when enabled | labid-ui |
 | Frontend | `frontend/src/sso_experiment/SsoLanding.jsx` | `/sso-landing`: takes `?token=`, calls `login(token)`, removes the URL from history | labid-ui `/sso-landing` |
 | Frontend | `frontend/src/contexts/AuthContext.jsx` | `logout()`: token + localStorage, then Keycloak logout if SSO is on | — |
@@ -268,7 +268,7 @@ Django reads `.env` only at startup: `docker compose restart backend`.
 
 `backend/learning/sso_handbuilt/` holds the same flow **written by hand, without mozilla** (`SSOLogin`,
 `SSOCallback`, `SSOLogout`, using the functions in `accounts/oidc.py`). It is **not plugged in**; it shows
-what the library does internally. To run it again, add to `api/v1/api_router.py`:
+what the library does internally. To run it again, add to `config/api_router.py`:
 
 ```python
 path("sso_experiment/", include("learning.sso_handbuilt.urls")),

@@ -54,6 +54,8 @@ docker compose exec backend python manage.py test
 backend/
 ├── config/            project settings, root URLs, Celery app, WSGI
 │   ├── settings.py
+│   ├── urls.py        root URLs: /admin/, /health/, /api/v1/ → api_router.py
+│   ├── api_router.py  connects every app's API under /api/v1/
 │   ├── auth.py        SSO settings (imported at the end of settings.py)
 │   └── hpc.py         EXECUTOR_BACKEND + HPC_* settings (imported at the end of settings.py)
 ├── accounts/          users & auth: SSO backend (sso.py), OIDC helpers (oidc.py)
@@ -64,13 +66,23 @@ backend/
 │   └── strainqc/      Strain QC workflow (StrainQCConfig, StrainQCResult)
 ├── executors/         where jobs run: local/ (Celery) or hpc/ (SSH + SLURM), via factory.py + EXECUTOR_BACKEND
 │                      (note: not wired in yet — the timepoint view calls Celery directly)
-├── external_tools/    the analysis code itself (e.g. drc_timepoint/)
-├── api/v1/            HTTP layer: views, serializers and URLs per area
-└── learning/          reference code kept for learning — not plugged into the app
+└── external_tools/    the analysis code itself (e.g. drc_timepoint/)
 ```
 
-Each Django app keeps its **models and logic**; the matching **views/serializers/URLs** live under
-`api/v1/<area>/`.
+Every Django app has the same shape — `projects/` is the reference:
+
+```
+<app>/
+├── models.py          data and business logic
+├── api/               HTTP layer
+│   ├── serializers.py
+│   ├── views.py
+│   └── urls.py        included by config/api_router.py
+└── tests/
+    └── test_api.py    API tests
+```
+
+The API version lives only in the URL prefix (`/api/v1/`, set in `config/urls.py`), not in folder names.
 
 ---
 
@@ -157,8 +169,8 @@ Two independent ways to log in; both end with the same DRF token for the fronten
 
 | Login | How | Code |
 |---|---|---|
-| **Password** | `POST accounts/login/` with username + password | `api/v1/accounts/views.py` |
-| **SSO** | browser goes to `accounts/sso/login/` → Keycloak → back | `accounts/sso.py`, `api/v1/accounts/sso_*.py` |
+| **Password** | `POST accounts/login/` with username + password | `accounts/api/views.py` |
+| **SSO** | browser goes to `accounts/sso/login/` → Keycloak → back | `accounts/sso.py`, `accounts/api/sso_*.py` |
 
 SSO is modular and switchable: `SSO_ENABLED=True` in `.env` turns it on; when off (the default) there is no
 SSO button, URL or backend at all. If Keycloak is down while SSO is on, only the SSO login fails — password
@@ -220,8 +232,10 @@ The local `.venv` is also what VS Code uses for autocompletion — after changin
 ## Tests
 
 ```bash
-docker compose exec backend python manage.py test
+docker compose exec backend python manage.py test                         # everything
+docker compose exec backend python manage.py test projects                # one app
+docker compose exec backend python manage.py test projects.tests.test_api.TestProjectDetail   # one class
 ```
 
-Note: the two tests in `accounts/tests.py` predate the move to a DRF-only API (they look for a `home`
-page that no longer exists) and currently fail.
+Tests live in each app's `tests/` package. Django finds every `test*.py` file there and runs it against a
+temporary test database. Coverage today: `projects` (full API) and `accounts` (SSO config only).

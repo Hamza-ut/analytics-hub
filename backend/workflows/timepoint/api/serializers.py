@@ -36,7 +36,7 @@ class TimepointRunConfigureSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("File does not exist or access denied.")
 
         # 2. File Status Check
-        if file.status != "UPLOADED":
+        if file.status != File.Status.UPLOADED:
             raise serializers.ValidationError(
                 f"File '{file.upload_id}' is not fully uploaded or verified yet."
             )

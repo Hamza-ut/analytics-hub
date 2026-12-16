@@ -1,7 +1,6 @@
 import secrets
 from django.db import models
 from django.conf import settings
-from django.core.exceptions import ValidationError
 
 
 def generate_upload_id():
@@ -23,13 +22,11 @@ class FileQuerySet(models.QuerySet):
 class File(models.Model):
     objects = FileQuerySet.as_manager()
 
-    STATUS_CHOICES = [
-        ("UPLOADING", "Uploading/Processing"),
-        ("UPLOADED", "Uploaded & Verified"),
-        ("FAILED", "Failed"),
-    ]
+    class Status(models.TextChoices):
+        UPLOADING = "UPLOADING", "Uploading/Processing"
+        UPLOADED = "UPLOADED", "Uploaded & Verified"
+        FAILED = "FAILED", "Failed"
 
-    id = models.BigAutoField(primary_key=True)
     upload_id = models.CharField(
         max_length=20,
         unique=True,
@@ -43,17 +40,10 @@ class File(models.Model):
     original_filename = models.TextField()
     file_size = models.BigIntegerField(null=True, blank=True)
     status = models.CharField(
-        max_length=10, choices=STATUS_CHOICES, default=STATUS_CHOICES[0][0]
+        max_length=10, choices=Status.choices, default=Status.UPLOADING
     )
     uploaded_at = models.DateTimeField(auto_now_add=True)
     md5 = models.CharField(max_length=64, null=True, blank=True)
-
-    def delete(self, *args, **kwargs):
-        if self.timepoint_runs.exists():
-            raise ValidationError(
-                "Cannot delete file: it is used by one or more projects."
-            )
-        super().delete(*args, **kwargs)
 
     def __str__(self):
         return self.upload_id
