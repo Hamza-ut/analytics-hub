@@ -1,12 +1,16 @@
-from rest_framework.test import APITestCase
-from django.contrib.auth import get_user_model
-from rest_framework.authtoken.models import Token
-from unittest.mock import patch
-from uploads.models import File
 import tempfile
-from django.test import override_settings
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from projects.models import Workflow, Project
+from django.test import override_settings
+from django.urls import reverse
+
+from rest_framework.authtoken.models import Token
+from rest_framework.test import APITestCase
+
+from projects.models import Project, Workflow
+from uploads.models import File
 from workflows.timepoint.models import Run
 
 User = get_user_model()
@@ -33,7 +37,7 @@ class BaseAPITest(APITestCase):
 class TestUpload(BaseAPITest):
     def setUp(self):
         super().setUp()
-        self.url = "/api/v1/uploads/file/"
+        self.url = reverse("uploads:file-create")
 
     def test_requires_login(self):
         fake = SimpleUploadedFile("data.csv", b"a,b\n1,2\n")  # name + content (bytes)
@@ -79,7 +83,7 @@ class TestUpload(BaseAPITest):
 class TestFilesList(BaseAPITest):
     def setUp(self):
         super().setUp()
-        self.url = "/api/v1/uploads/all/"
+        self.url = reverse("uploads:file-list")
         self.carol_file = File.objects.create(
             user=self.carol, file="input/test/a.csv", original_filename="a.csv"
         )
@@ -129,7 +133,9 @@ class TestFileDetail(BaseAPITest):
         self.carol_file = File.objects.create(
             user=self.carol, file="input/test/a.csv", original_filename="a.csv"
         )
-        self.url = f"/api/v1/uploads/file/{self.carol_file.upload_id}/"
+        self.url = reverse(
+            "uploads:file-detail", kwargs={"upload_id": self.carol_file.upload_id}
+        )
 
     def test_requires_login(self):
         response = self.client.get(self.url)
@@ -153,7 +159,9 @@ class TestFileDetail(BaseAPITest):
 
     def test_unknown_file_returns_404(self):
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.admin_token.key}")
-        response = self.client.get("/api/v1/uploads/file/unknown-id/")
+        response = self.client.get(
+            reverse("uploads:file-detail", kwargs={"upload_id": "unknown-id"})
+        )
         self.assertEqual(response.status_code, 404)
 
     def test_owner_can_delete_own_file_if_not_used_in_project(self):
@@ -194,3 +202,101 @@ class TestFileDetail(BaseAPITest):
         self.assertTrue(
             File.objects.filter(upload_id=self.carol_file.upload_id).exists()
         )
+
+
+@override_settings(MEDIA_ROOT=tempfile.mkdtemp())
+class TestFileDownload(BaseAPITest):
+    def setUp(self):
+        super().setUp()
+        self.content = b"a,b\n1,2\n"
+        self.carol_file = File.objects.create(
+            user=self.carol,
+            file=SimpleUploadedFile("a.csv", self.content),
+            original_filename="a.csv",
+        )
+        self.url = reverse(
+            "uploads:file-download", kwargs={"upload_id": self.carol_file.upload_id}
+        )
+
+    def test_requires_login(self):
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 401)
+
+    def test_owner_can_download(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.carol_token.key}")
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        # the bytes: a FileResponse sends the file in chunks → join them back together
+        self.assertEqual(b"".join(response.streaming_content), self.content)
+        # the filename the browser will save it as
+        self.assertIn('filename="a.csv"', response["Content-Disposition"])
+
+    def test_other_user_gets_404(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.alice_token.key}")
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 404)
+
+    def test_superuser_can_download(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.admin_token.key}")
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        # the bytes: a FileResponse sends the file in chunks → join them back together
+        self.assertEqual(b"".join(response.streaming_content), self.content)
+        # the filename the browser will save it as
+        self.assertIn('filename="a.csv"', response["Content-Disposition"])
+
+    def test_unknown_file_returns_404(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.admin_token.key}")
+        response = self.client.get(
+            reverse("uploads:file-download", kwargs={"upload_id": "upl_nope00"})
+        )
+        self.assertEqual(response.status_code, 404)
+
+
+class TestFileStats(BaseAPITest):
+    def setUp(self):
+        super().setUp()
+        # stats only reads the database → no real files needed, just rows with a known size
+        File.objects.create(
+            user=self.carol,
+            file="input/test/a.csv",
+            original_filename="a.csv",
+            file_size=100,
+        )
+        File.objects.create(
+            user=self.carol,
+            file="input/test/b.csv",
+            original_filename="b.csv",
+            file_size=200,
+        )
+        File.objects.create(
+            user=self.alice,
+            file="input/test/c.csv",
+            original_filename="c.csv",
+            file_size=1000,
+        )
+        self.url = reverse("uploads:file-stats")
+
+    def test_requires_login(self):
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 401)
+
+    def test_user_counts_only_own_files(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.carol_token.key}")
+        response = self.client.get(self.url)
+        self.assertEqual(response.data["total_files"], 2)
+        self.assertEqual(response.data["storage_used_bytes"], 300)
+
+    def test_superuser_counts_all_files(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.admin_token.key}")
+        response = self.client.get(self.url)
+        self.assertEqual(response.data["total_files"], 3)
+        self.assertEqual(response.data["storage_used_bytes"], 1300)
+
+    def test_user_without_files_gets_zeros(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.bob_token.key}")
+        response = self.client.get(self.url)
+        self.assertEqual(response.data["total_files"], 0)
+        self.assertEqual(response.data["storage_used_bytes"], 0)

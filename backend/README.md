@@ -77,12 +77,22 @@ Every Django app has the same shape — `projects/` is the reference:
 ├── api/               HTTP layer
 │   ├── serializers.py
 │   ├── views.py
-│   └── urls.py        included by config/api_router.py
+│   └── urls.py        app_name = "<app>"; included by config/api_router.py
 └── tests/
     └── test_api.py    API tests
 ```
 
 The API version lives only in the URL prefix (`/api/v1/`, set in `config/urls.py`), not in folder names.
+
+URLs are found in three steps: `config/urls.py` (root: `admin/`, `health/`, `api/v1/`) →
+`config/api_router.py` (one line per app) → `<app>/api/urls.py` (the app's endpoints). Each app's URL names live
+in its own namespace (`app_name`), so code refers to them as `"<app>:<name>"`, e.g.
+`reverse("uploads:file-detail", kwargs={"upload_id": "upl_abc123"})` → `/api/v1/uploads/file/upl_abc123/`.
+
+Views: rows in a table (list / create / show / delete) use DRF generic views; anything else (a summary, an
+action such as login) is a plain `APIView`. Authentication and `IsAuthenticated` are global defaults
+(`REST_FRAMEWORK` in `config/settings.py`); public views opt out with `authentication_classes = []` and `permission_classes = []`. Users only
+see their own rows (`<Model>.objects.visible_to(user)`, superusers see all); anything else is a 404.
 
 ---
 
@@ -105,15 +115,20 @@ All endpoints are under `/api/v1/`. Protected ones need **DRF token auth**: `Aut
 
 | Method | Endpoint | Auth | Description |
 |---|---|---|---|
-| POST | `uploads/file/` | ✓ | upload a file (CSV, FASTQ, FASTQ.GZ, …; max 10 GB) |
+| POST | `uploads/file/` | ✓ | upload a file (multipart, field `file`; CSV, FASTQ, FASTQ.GZ, …; max 10 GB) → 201 |
 | GET | `uploads/file/<upload_id>/` | ✓ | file metadata |
-| DELETE | `uploads/file/<upload_id>/` | ✓ | delete a file (blocked if a project uses it) |
-| GET | `uploads/file/<upload_id>/download/` | ✓ | download the file |
-| GET | `uploads/all/` | ✓ | the user's files |
-| GET | `uploads/stats/` | ✓ | storage usage |
+| DELETE | `uploads/file/<upload_id>/` | ✓ | delete a file → 204; 400 if a project uses it |
+| GET | `uploads/file/<upload_id>/download/` | ✓ | download the file (streamed, original filename) |
+| GET | `uploads/all/` | ✓ | the user's files, newest first |
+| GET | `uploads/stats/` | ✓ | `total_files`, `storage_used_bytes` / `_mb` / `_gb` |
 
 After upload, a Celery task verifies the MD5: status `UPLOADING → UPLOADED` (or `FAILED`). Only `UPLOADED`
-files can be attached to a project.
+files can be attached to a project. A rejected upload returns 400 with an error code on `file`
+(`required`, `invalid_extension`, `file_too_large`).
+
+A file used by a project can't be deleted: the workflow's model points at it with `on_delete=PROTECT` (e.g.
+`timepoint.Run.file`), so Django refuses (`ProtectedError`). Delete the project first — that deletes its run —
+and the file is free. The file on disk is removed by a `post_delete` signal (`uploads/signals.py`).
 
 ### Projects
 
@@ -232,10 +247,28 @@ The local `.venv` is also what VS Code uses for autocompletion — after changin
 ## Tests
 
 ```bash
-docker compose exec backend python manage.py test                         # everything
-docker compose exec backend python manage.py test projects                # one app
+docker compose exec backend python manage.py test --noinput               # everything
+docker compose exec backend python manage.py test projects --noinput      # one app
 docker compose exec backend python manage.py test projects.tests.test_api.TestProjectDetail   # one class
 ```
 
 Tests live in each app's `tests/` package. Django finds every `test*.py` file there and runs it against a
-temporary test database. Coverage today: `projects` (full API) and `accounts` (SSO config only).
+separate, temporary database (`test_<DB_NAME>`, created and dropped on every run — your real data is never
+touched). `--noinput` skips the "delete the old test database?" question if a previous run was interrupted.
+
+Coverage today: `projects` and `uploads` (full API), `accounts` (SSO config only); workflows not yet.
+
+Test conventions (see `uploads/tests/test_api.py`):
+
+- one class per endpoint, URL built with `reverse("<app>:<name>")` in `setUp`
+- names say who and what: `test_other_user_gets_404`
+- uploads write to a throwaway folder: `@override_settings(MEDIA_ROOT=tempfile.mkdtemp())`
+- Celery is never really called: `@patch("uploads.api.views.celery_upload_file_md5")`
+
+## Code checks
+
+```bash
+docker compose exec backend python -m pyflakes projects uploads accounts workflows   # unused imports, undefined names
+```
+
+No output = clean. (`import uploads.tasks` in `uploads/apps.py` is reported but intentional.)

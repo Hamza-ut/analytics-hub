@@ -1,7 +1,10 @@
-from rest_framework.test import APITestCase
-from projects.models import Project, Workflow
 from django.contrib.auth import get_user_model
+from django.urls import reverse
+
 from rest_framework.authtoken.models import Token
+from rest_framework.test import APITestCase
+
+from projects.models import Project, Workflow
 
 User = get_user_model()
 
@@ -30,7 +33,7 @@ class BaseAPITest(APITestCase):
 class TestWorkflowList(BaseAPITest):
     def setUp(self):
         super().setUp()
-        self.url = "/api/v1/projects/workflows/"
+        self.url = reverse("projects:workflow-list")
 
     def test_requires_login(self):
         response = self.client.get(self.url)
@@ -47,7 +50,7 @@ class TestWorkflowList(BaseAPITest):
 class TestCreateProject(BaseAPITest):
     def setUp(self):
         super().setUp()
-        self.url = "/api/v1/projects/create/"
+        self.url = reverse("projects:project-create")
 
     def test_requires_login(self):
         response = self.client.post(self.url)
@@ -93,7 +96,10 @@ class TestProjectDetail(BaseAPITest):
     def setUp(self):
         super().setUp()
         self.alice_project = Project.objects.create(user=self.alice, workflow=self.wf1)
-        self.url = f"/api/v1/projects/project/{self.alice_project.project_id}/"
+        self.url = reverse(
+            "projects:project-detail",
+            kwargs={"project_id": self.alice_project.project_id},
+        )
 
     def test_requires_login(self):
         response = self.client.get(self.url)
@@ -118,7 +124,9 @@ class TestProjectDetail(BaseAPITest):
 
     def test_unknown_project_id_returns_404(self):
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.admin_token.key}")
-        response = self.client.get("/api/v1/projects/project/prj_abc/")
+        response = self.client.get(
+            reverse("projects:project-detail", kwargs={"project_id": "prj_abc"})
+        )
         self.assertEqual(response.status_code, 404)
 
     def test_owner_can_delete_own_project(self):
@@ -141,7 +149,7 @@ class TestProjectDetail(BaseAPITest):
 class TestProjectsList(BaseAPITest):
     def setUp(self):
         super().setUp()
-        self.url = "/api/v1/projects/all/"
+        self.url = reverse("projects:project-list")
         # two timepoint projects created by regular users(admin count both and normal users see only their own)
         self.alice_project = Project.objects.create(user=self.alice, workflow=self.wf1)
         self.bob_project = Project.objects.create(user=self.bob, workflow=self.wf1)
