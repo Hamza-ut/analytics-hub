@@ -1,4 +1,3 @@
-# uploads/utils.py
 import hashlib
 
 ALLOWED_EXTENSIONS = [
@@ -21,8 +20,6 @@ def human_readable_size(size_bytes: int) -> str:
     """
     Convert a file size in bytes to a human-readable string. Automatically chooses B, KB, MB, GB, TB.
     """
-    if size_bytes == 0:
-        return "0B"
     units = ["B", "KB", "MB", "GB", "TB"]
     index = 0
     size = float(size_bytes)
@@ -43,12 +40,10 @@ def calculate_md5(file_obj):
 
 
 def get_file_extension(file_obj):
-    # Use the 'name' attribute of the uploaded file
     filename = getattr(file_obj, "name", None)
     if not filename:
-        return ""  # fallback if name is missing
+        return ""
 
-    # Extract the extension
     parts = filename.lower().split(".")
 
     if len(parts) > 2 and parts[-1] == "gz":

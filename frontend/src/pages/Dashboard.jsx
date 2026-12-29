@@ -52,10 +52,10 @@ export default function Dashboard() {
     if (!confirmDelete) return;
 
     setActionLoadingId(projectId);
-    const result = await deleteProject(token, projectId);
+    const deleted = await deleteProject(token, projectId);
 
-    // Check for success (204 No Content often returns null in axios, check if call succeeded)
-    if (result !== undefined) {
+    // deleteProject returns true only if the backend really deleted it (204)
+    if (deleted) {
       // Remove item locally from state so it disappears instantly without full reload
       setProjects((prev) => prev.filter((p) => p.project_id !== projectId));
     } else {

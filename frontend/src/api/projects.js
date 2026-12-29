@@ -6,7 +6,7 @@ export async function createProject(token, myData) {
   try {
     const response = await axios({
       method: "POST",
-      url: `${API_BASE_URL}/projects/create/`,
+      url: `${API_BASE_URL}/projects/`,
       headers: {
         Authorization: `Token ${token}`,
       },
@@ -29,7 +29,7 @@ export async function getProjectDetail(token, projectId) {
   try {
     const response = await axios({
       method: "GET",
-      url: `${API_BASE_URL}/projects/project/${projectId}/`,
+      url: `${API_BASE_URL}/projects/${projectId}/`,
       headers: { Authorization: `Token ${token}` },
     });
     return response.data;
@@ -49,7 +49,7 @@ export async function getProjectsList(token) {
   try {
     const response = await axios({
       method: "GET",
-      url: `${API_BASE_URL}/projects/all/`,
+      url: `${API_BASE_URL}/projects/`,
       headers: { Authorization: `Token ${token}` },
     });
     return response.data;
@@ -79,22 +79,23 @@ export async function runTimepointProject(token, projectId) {
   }
 }
 
-// Delete the project with the given project ID
+// Delete the project with the given project ID.
+// Returns true on success (backend answers 204 No Content), false on any error.
 export async function deleteProject(token, projectId) {
-  if (!token || !projectId) return null;
+  if (!token || !projectId) return false;
   try {
-    const response = await axios({
+    await axios({
       method: "DELETE",
-      url: `${API_BASE_URL}/projects/project/${projectId}/`,
+      url: `${API_BASE_URL}/projects/${projectId}/`,
       headers: { Authorization: `Token ${token}` },
     });
-    return response.data;
+    return true;
   } catch (error) {
     if (error.response) {
       console.error("Failed to delete project:", error.response.data);
     } else {
       console.error("Network Error:", error.message);
     }
-    return null;
+    return false;
   }
 }

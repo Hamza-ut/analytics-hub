@@ -31,6 +31,8 @@ class BaseAPITest(APITestCase):
 
 
 class TestWorkflowList(BaseAPITest):
+    """GET workflows/ → WorkflowList (generic ListAPIView)"""
+
     def setUp(self):
         super().setUp()
         self.url = reverse("projects:workflow-list")
@@ -39,18 +41,33 @@ class TestWorkflowList(BaseAPITest):
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 401)
 
-    def test_user_sees_all_workflows(self):
+    def test_user_sees_all_active_workflows(self):
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.carol_token.key}")
         response = self.client.get(self.url)
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.data), 2)
 
+    def test_inactive_workflow_is_hidden(self):
+        # same rule as project create: an inactive workflow can't be picked, so don't offer it
+        self.wf2.is_active = False
+        self.wf2.save()
 
-class TestCreateProject(BaseAPITest):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.carol_token.key}")
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        names = [w["name"] for w in response.data]
+        self.assertEqual(names, [self.wf1.name])
+
+
+class TestProjectCreate(BaseAPITest):
+    """POST / → ProjectViewSet.create()"""
+
     def setUp(self):
         super().setUp()
-        self.url = reverse("projects:project-create")
+        # create uses the list URL with POST → create()
+        self.url = reverse("projects:project-list")
 
     def test_requires_login(self):
         response = self.client.post(self.url)
@@ -93,6 +110,8 @@ class TestCreateProject(BaseAPITest):
 
 
 class TestProjectDetail(BaseAPITest):
+    """GET <project_id>/ → retrieve(), DELETE <project_id>/ → destroy(), PUT/PATCH → 405"""
+
     def setUp(self):
         super().setUp()
         self.alice_project = Project.objects.create(user=self.alice, workflow=self.wf1)
@@ -145,8 +164,22 @@ class TestProjectDetail(BaseAPITest):
             Project.objects.filter(project_id=self.alice_project.project_id).exists()
         )
 
+    # ModelViewSet has update(), but http_method_names blocks PUT → 405
+    def test_update_not_allowed(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.alice_token.key}")
+        response = self.client.put(self.url, {})
+        self.assertEqual(response.status_code, 405)
 
-class TestProjectsList(BaseAPITest):
+    # ModelViewSet has partial_update(), but http_method_names blocks PATCH → 405
+    def test_partial_update_not_allowed(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.alice_token.key}")
+        response = self.client.patch(self.url, {})
+        self.assertEqual(response.status_code, 405)
+
+
+class TestProjectList(BaseAPITest):
+    """GET / → ProjectViewSet.list()"""
+
     def setUp(self):
         super().setUp()
         self.url = reverse("projects:project-list")

@@ -4,7 +4,7 @@ from django.db.models import Count, ProtectedError, Sum
 from django.http import FileResponse
 
 from rest_framework.decorators import action
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet
 
@@ -31,13 +31,20 @@ class FileViewSet(ModelViewSet):
     Before 2026-12-29 these were 5 separate generic views; see git commit 05de30c.
     """
 
-    http_method_names = ["get", "post", "delete"]  # no PUT/PATCH: file records are not editable
+    # no PUT/PATCH: file records are not editable
+    http_method_names = ["get", "post", "delete"]
     serializer_class = FileSerializer
     lookup_field = "upload_id"
 
     def get_queryset(self):
-        # lazy: describes the SQL, runs later when the serializer reads it
-        return File.objects.visible_to(self.request.user).order_by("-uploaded_at")
+        # lazy: describes the SQL, runs later when the serializer reads it.
+        # select_related("user") = JOIN auth_user, so the serializer's user.username comes in
+        # the same query (without it: 1 query + 1 per file, the N+1 problem).
+        return (
+            File.objects.visible_to(self.request.user)
+            .select_related("user")
+            .order_by("-uploaded_at")
+        )
 
     def perform_create(self, serializer):
         file_instance = serializer.save()
@@ -58,16 +65,22 @@ class FileViewSet(ModelViewSet):
                 {"detail": "Cannot delete file: it is used by one or more projects."}
             )
 
-    @action(detail=True, methods=["get"])  # detail=True: one file, <upload_id> in the URL
+    # detail=True: one file, <upload_id> in the URL
+    @action(detail=True, methods=["get"])
     def download(self, request, *args, **kwargs):
         file_obj = self.get_object()
+        try:
+            opened = file_obj.file.open("rb")
+        except FileNotFoundError:
+            raise NotFound("File content is missing on the server.")
         return FileResponse(
-            file_obj.file.open("rb"),
+            opened,
             as_attachment=True,
             filename=file_obj.original_filename,
         )
 
-    @action(detail=False, methods=["get"])  # detail=False: about all files, no <id> in the URL
+    # detail=False: about all files, no <id> in the URL
+    @action(detail=False, methods=["get"])
     def stats(self, request, *args, **kwargs):
         files = self.get_queryset()
         stats = files.aggregate(total_files=Count("id"), total_size=Sum("file_size"))

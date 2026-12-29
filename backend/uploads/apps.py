@@ -6,8 +6,8 @@ class UploadsConfig(AppConfig):
     name = "uploads"
 
     def ready(self):
-        # Keep your existing signals configuration safe
+        # connect the post_delete signal (removes the file from disk)
         import uploads.signals  # noqa
 
-        # Explicitly force-load your tasks file so Celery registers it on boot
+        # load tasks so Celery registers them on startup
         import uploads.tasks  # noqa

@@ -69,6 +69,10 @@ class TestUpload(BaseAPITest):
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.data["status"], "UPLOADING")
 
+        self.assertNotIn(
+            "file", response.data
+        )  # write_only: storage path is never shown
+
         file_obj = File.objects.get(upload_id=response.data["upload_id"])
         self.assertEqual(file_obj.user, self.carol)
         mock_task.delay.assert_called_once_with(file_obj.id)
@@ -273,6 +277,20 @@ class TestFileDownload(BaseAPITest):
         response = self.client.get(
             reverse("uploads:file-download", kwargs={"upload_id": "upl_nope00"})
         )
+        self.assertEqual(response.status_code, 404)
+
+    def test_missing_file_on_disk_returns_404(self):
+        # row in the database, but a plain string path writes nothing to disk
+        ghost = File.objects.create(
+            user=self.carol,
+            file="nonexisting_path/nonexistent.file",
+            original_filename="nonexistent.file",
+        )
+        url = reverse("uploads:file-download", kwargs={"upload_id": ghost.upload_id})
+
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.carol_token.key}")
+        response = self.client.get(url)
+
         self.assertEqual(response.status_code, 404)
 
 

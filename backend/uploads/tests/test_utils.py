@@ -1,7 +1,11 @@
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase
 
-from uploads.utils import allowed_extension_and_size_check, get_file_extension
+from uploads.utils import (
+    allowed_extension_and_size_check,
+    get_file_extension,
+    human_readable_size,
+)
 
 
 class TestAllowedExtensionAndSizeCheck(SimpleTestCase):
@@ -31,3 +35,11 @@ class TestGetFileExtension(SimpleTestCase):
 
     def test_double_gz(self):
         self.assertEqual(get_file_extension(SimpleUploadedFile("r.fastq.gz", b"")), "fastq.gz")
+
+
+class TestHumanReadableSize(SimpleTestCase):
+    def test_zero_uses_same_format(self):
+        self.assertEqual(human_readable_size(0), "0.00 B")
+
+    def test_gigabytes(self):
+        self.assertEqual(human_readable_size(10 * 1024**3), "10.00 GB")

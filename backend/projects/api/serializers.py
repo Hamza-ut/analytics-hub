@@ -11,12 +11,11 @@ class WorkflowSerializer(serializers.ModelSerializer):
             "display_name",
             "description",
             "created_at",
-            "is_active",
         )
 
 
 class ProjectSerializer(serializers.ModelSerializer):
-    # It is used for read-only fields, which is suitable for displaying data in API responses.
+    # show the username instead of the user id
     username = serializers.ReadOnlyField(source="user.username")
 
     # Accept the internal name slug on write (e.g. "drctimepoint"), return display_name on read
@@ -27,7 +26,7 @@ class ProjectSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         rep = super().to_representation(instance)
-        rep["workflow"] = instance.workflow.display_name if instance.workflow else None
+        rep["workflow"] = instance.workflow.display_name  # never None: workflow FK is NOT NULL
         return rep
 
     class Meta:
@@ -55,6 +54,6 @@ class ProjectSerializer(serializers.ModelSerializer):
         ]
 
     def create(self, validated_data):
-        # Automatically attach logged-in user
+        # the project belongs to whoever is logged in
         user = self.context["request"].user
         return Project.objects.create(user=user, **validated_data)

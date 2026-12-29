@@ -93,7 +93,7 @@ Views:
 - everything about one model → a `ModelViewSet` registered on a `SimpleRouter` (`uploads/api/` is the
   reference). Verbs the model must not support are blocked with `http_method_names`; extra endpoints are
   `@action`s. The router names URLs `<basename>-list`, `<basename>-detail`, `<basename>-<action>`.
-- one URL with rows of a table → a DRF generic view (`projects/api/`, not yet converted).
+- one URL with rows of a table → a DRF generic view (e.g. `WorkflowList` in `projects/api/`).
 - anything not tied to a model (login, logout, SSO config) → a plain `APIView` with `path()`.
 
 Authentication and `IsAuthenticated` are global defaults Authentication and `IsAuthenticated` are global defaults
@@ -129,7 +129,7 @@ All served by `FileViewSet` (`uploads/api/views.py`).
 | GET | `uploads/files/` | ✓ | the user's files, newest first |
 | GET | `uploads/files/<upload_id>/` | ✓ | file metadata |
 | DELETE | `uploads/files/<upload_id>/` | ✓ | delete a file → 204; 400 if a project uses it |
-| GET | `uploads/files/<upload_id>/download/` | ✓ | download the file (streamed, original filename) |
+| GET | `uploads/files/<upload_id>/download/` | ✓ | download the file (streamed, original filename); 404 if missing on disk |
 | GET | `uploads/files/stats/` | ✓ | `total_files`, `storage_used_bytes` / `_mb` / `_gb` |
 
 PUT / PATCH → 405: file records are not editable.
@@ -144,13 +144,17 @@ and the file is free. The file on disk is removed by a `post_delete` signal (`up
 
 ### Projects
 
+Projects are served by `ProjectViewSet` (registered with an empty prefix), workflows by `WorkflowList`.
+
 | Method | Endpoint | Auth | Description |
 |---|---|---|---|
-| GET | `projects/workflows/` | ✓ | available workflows |
-| POST | `projects/create/` | ✓ | create a project, body `{"workflow": "drctimepoint"}` (or `"strainqc"`) |
-| GET | `projects/all/` | ✓ | the user's projects |
-| GET | `projects/project/<project_id>/` | ✓ | project details and status |
-| DELETE | `projects/project/<project_id>/` | ✓ | delete a project (and its run and results) |
+| GET | `projects/workflows/` | ✓ | active workflows (the ones a project can be created with) |
+| POST | `projects/` | ✓ | create a project, body `{"workflow": "drctimepoint"}` (or `"strainqc"`) → 201 |
+| GET | `projects/` | ✓ | the user's projects, newest first |
+| GET | `projects/<project_id>/` | ✓ | project details and status |
+| DELETE | `projects/<project_id>/` | ✓ | delete a project (and its run and results) → 204 |
+
+PUT / PATCH → 405: projects change only through workflow runs.
 
 Project status: `CREATED → QUEUED → RUNNING → SUCCESS / FAILED`.
 
@@ -182,10 +186,10 @@ Timepoint configuration body:
 
 1. upload a file — `POST uploads/files/`
 2. wait for `UPLOADED` — `GET uploads/files/<upload_id>/`
-3. create a project — `POST projects/create/`
+3. create a project — `POST projects/`
 4. attach the configuration — `POST workflows/timepoint/config/<project_id>/`
 5. start it — `POST workflows/timepoint/execute/<project_id>/`
-6. poll the status — `GET projects/project/<project_id>/`
+6. poll the status — `GET projects/<project_id>/`
 7. fetch the results — `GET workflows/timepoint/results/<project_id>/`
 
 ---
