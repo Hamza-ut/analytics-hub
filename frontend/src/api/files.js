@@ -24,7 +24,7 @@ export async function getUploadedFiles(token) {
   try {
     const response = await axios({
       method: "GET",
-      url: `${API_BASE_URL}/uploads/all/`,
+      url: `${API_BASE_URL}/uploads/files/`,
       headers: { Authorization: `Token ${token}` },
     });
     return response.data;
@@ -40,7 +40,7 @@ export async function downloadFile(token, uploadId) {
   try {
     const response = await axios({
       method: "GET",
-      url: `${API_BASE_URL}/uploads/file/${uploadId}/download/`,
+      url: `${API_BASE_URL}/uploads/files/${uploadId}/download/`,
       headers: { Authorization: `Token ${token}` },
       responseType: "blob",
     });
@@ -58,7 +58,7 @@ export async function deleteFile(token, uploadId) {
   try {
     const response = await axios({
       method: "DELETE",
-      url: `${API_BASE_URL}/uploads/file/${uploadId}/`,
+      url: `${API_BASE_URL}/uploads/files/${uploadId}/`,
       headers: { Authorization: `Token ${token}` },
     });
 

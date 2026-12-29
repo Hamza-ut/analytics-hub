@@ -62,7 +62,11 @@ def allowed_extension_and_size_check(
 ):
     # Check file size
     if file_obj.size > max_size:
-        return False, f"File is too large. Max size is {human_readable_size(max_size)}."
+        return (
+            False,
+            "file_too_large",
+            f"File is too large. Max size is {human_readable_size(max_size)}.",
+        )
 
     # Check extension
     ext = get_file_extension(file_obj)

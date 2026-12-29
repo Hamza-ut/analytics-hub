@@ -28,7 +28,7 @@ export default function FileUploadForm({ onUploadSuccess }) {
 
     try {
       const response = await axios.post(
-        `${API_BASE_URL}/uploads/file/`,
+        `${API_BASE_URL}/uploads/files/`,
         formData,
         {
           headers: { Authorization: `Token ${token}` },

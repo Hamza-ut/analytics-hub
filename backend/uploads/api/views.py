@@ -3,15 +3,10 @@ import logging
 from django.db.models import Count, ProtectedError, Sum
 from django.http import FileResponse
 
+from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
-from rest_framework.generics import (
-    CreateAPIView,
-    ListAPIView,
-    RetrieveAPIView,
-    RetrieveDestroyAPIView,
-)
 from rest_framework.response import Response
-from rest_framework.views import APIView
+from rest_framework.viewsets import ModelViewSet
 
 from uploads.models import File
 from uploads.tasks import celery_upload_file_md5
@@ -21,8 +16,28 @@ from .serializers import FileSerializer
 logger = logging.getLogger(__name__)
 
 
-class Upload(CreateAPIView):
+class FileViewSet(ModelViewSet):
+    """
+    Files of the current user (superuser: all files).
+
+    POST   files/                      → create()   upload, queues MD5 task
+    GET    files/                      → list()     newest first
+    GET    files/<upload_id>/          → retrieve()
+    DELETE files/<upload_id>/          → destroy()  400 if a project uses the file
+    GET    files/<upload_id>/download/ → download()
+    GET    files/stats/                → stats()    count + total size
+    PUT/PATCH                          → 405 (blocked by http_method_names)
+
+    Before 2026-12-29 these were 5 separate generic views; see git commit 05de30c.
+    """
+
+    http_method_names = ["get", "post", "delete"]  # no PUT/PATCH: file records are not editable
     serializer_class = FileSerializer
+    lookup_field = "upload_id"
+
+    def get_queryset(self):
+        # lazy: describes the SQL, runs later when the serializer reads it
+        return File.objects.visible_to(self.request.user).order_by("-uploaded_at")
 
     def perform_create(self, serializer):
         file_instance = serializer.save()
@@ -34,23 +49,8 @@ class Upload(CreateAPIView):
                 f"Could not queue MD5 task for file {file_instance.upload_id}: {task_err}"
             )
 
-
-class FilesList(ListAPIView):
-    serializer_class = FileSerializer
-
-    def get_queryset(self):
-        return File.objects.visible_to(self.request.user).order_by("-uploaded_at")
-
-
-class FileDetail(RetrieveDestroyAPIView):
-    serializer_class = FileSerializer
-
-    lookup_field = "upload_id"
-
-    def get_queryset(self):
-        return File.objects.visible_to(self.request.user)
-
     def perform_destroy(self, instance):
+        # Run.file is on_delete=PROTECT → ProtectedError → 400 instead of 500
         try:
             instance.delete()
         except ProtectedError:
@@ -58,28 +58,18 @@ class FileDetail(RetrieveDestroyAPIView):
                 {"detail": "Cannot delete file: it is used by one or more projects."}
             )
 
-
-class FileDownload(RetrieveAPIView):
-    lookup_field = "upload_id"
-
-    def get_queryset(self):
-        return File.objects.visible_to(self.request.user)
-
-    # default retrieve sends json at the end that's why custom retrieve is written
-    def retrieve(self, request, *args, **kwargs):
-        # get the file row from db
+    @action(detail=True, methods=["get"])  # detail=True: one file, <upload_id> in the URL
+    def download(self, request, *args, **kwargs):
         file_obj = self.get_object()
-        # file response downloads the file (bigger file in chunks)
         return FileResponse(
             file_obj.file.open("rb"),
             as_attachment=True,
             filename=file_obj.original_filename,
         )
 
-
-class FileStats(APIView):
-    def get(self, request):
-        files = File.objects.visible_to(request.user)  # only what you may see
+    @action(detail=False, methods=["get"])  # detail=False: about all files, no <id> in the URL
+    def stats(self, request, *args, **kwargs):
+        files = self.get_queryset()
         stats = files.aggregate(total_files=Count("id"), total_size=Sum("file_size"))
         total_bytes = stats["total_size"] or 0  # no files → None → 0
 

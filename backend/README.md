@@ -87,10 +87,16 @@ The API version lives only in the URL prefix (`/api/v1/`, set in `config/urls.py
 URLs are found in three steps: `config/urls.py` (root: `admin/`, `health/`, `api/v1/`) →
 `config/api_router.py` (one line per app) → `<app>/api/urls.py` (the app's endpoints). Each app's URL names live
 in its own namespace (`app_name`), so code refers to them as `"<app>:<name>"`, e.g.
-`reverse("uploads:file-detail", kwargs={"upload_id": "upl_abc123"})` → `/api/v1/uploads/file/upl_abc123/`.
+`reverse("uploads:file-detail", kwargs={"upload_id": "upl_abc123"})` → `/api/v1/uploads/files/upl_abc123/`.
 
-Views: rows in a table (list / create / show / delete) use DRF generic views; anything else (a summary, an
-action such as login) is a plain `APIView`. Authentication and `IsAuthenticated` are global defaults
+Views:
+- everything about one model → a `ModelViewSet` registered on a `SimpleRouter` (`uploads/api/` is the
+  reference). Verbs the model must not support are blocked with `http_method_names`; extra endpoints are
+  `@action`s. The router names URLs `<basename>-list`, `<basename>-detail`, `<basename>-<action>`.
+- one URL with rows of a table → a DRF generic view (`projects/api/`, not yet converted).
+- anything not tied to a model (login, logout, SSO config) → a plain `APIView` with `path()`.
+
+Authentication and `IsAuthenticated` are global defaults Authentication and `IsAuthenticated` are global defaults
 (`REST_FRAMEWORK` in `config/settings.py`); public views opt out with `authentication_classes = []` and `permission_classes = []`. Users only
 see their own rows (`<Model>.objects.visible_to(user)`, superusers see all); anything else is a 404.
 
@@ -115,12 +121,18 @@ All endpoints are under `/api/v1/`. Protected ones need **DRF token auth**: `Aut
 
 | Method | Endpoint | Auth | Description |
 |---|---|---|---|
-| POST | `uploads/file/` | ✓ | upload a file (multipart, field `file`; CSV, FASTQ, FASTQ.GZ, …; max 10 GB) → 201 |
-| GET | `uploads/file/<upload_id>/` | ✓ | file metadata |
-| DELETE | `uploads/file/<upload_id>/` | ✓ | delete a file → 204; 400 if a project uses it |
-| GET | `uploads/file/<upload_id>/download/` | ✓ | download the file (streamed, original filename) |
-| GET | `uploads/all/` | ✓ | the user's files, newest first |
-| GET | `uploads/stats/` | ✓ | `total_files`, `storage_used_bytes` / `_mb` / `_gb` |
+All served by `FileViewSet` (`uploads/api/views.py`).
+
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| POST | `uploads/files/` | ✓ | upload a file (multipart, field `file`; CSV, FASTQ, FASTQ.GZ, …; max 10 GB) → 201 |
+| GET | `uploads/files/` | ✓ | the user's files, newest first |
+| GET | `uploads/files/<upload_id>/` | ✓ | file metadata |
+| DELETE | `uploads/files/<upload_id>/` | ✓ | delete a file → 204; 400 if a project uses it |
+| GET | `uploads/files/<upload_id>/download/` | ✓ | download the file (streamed, original filename) |
+| GET | `uploads/files/stats/` | ✓ | `total_files`, `storage_used_bytes` / `_mb` / `_gb` |
+
+PUT / PATCH → 405: file records are not editable.
 
 After upload, a Celery task verifies the MD5: status `UPLOADING → UPLOADED` (or `FAILED`). Only `UPLOADED`
 files can be attached to a project. A rejected upload returns 400 with an error code on `file`
@@ -168,8 +180,8 @@ Timepoint configuration body:
 
 ### A typical run
 
-1. upload a file — `POST uploads/file/`
-2. wait for `UPLOADED` — `GET uploads/file/<upload_id>/`
+1. upload a file — `POST uploads/files/`
+2. wait for `UPLOADED` — `GET uploads/files/<upload_id>/`
 3. create a project — `POST projects/create/`
 4. attach the configuration — `POST workflows/timepoint/config/<project_id>/`
 5. start it — `POST workflows/timepoint/execute/<project_id>/`
@@ -260,7 +272,11 @@ Coverage today: `projects` and `uploads` (full API), `accounts` (SSO config only
 
 Test conventions (see `uploads/tests/test_api.py`):
 
-- one class per endpoint, URL built with `reverse("<app>:<name>")` in `setUp`
+- one class per endpoint / action, with a docstring `VERB url → method()`; URL built with
+  `reverse("<app>:<name>")` in `setUp` (router names: `file-list`, `file-detail`, `file-download`, …)
+- blocked verbs are tested too (PUT / PATCH → 405)
+- plain status numbers (`404`), not `status.HTTP_404_NOT_FOUND`
+- helpers without HTTP get their own file, e.g. `uploads/tests/test_utils.py` (`SimpleTestCase`, no database)
 - names say who and what: `test_other_user_gets_404`
 - uploads write to a throwaway folder: `@override_settings(MEDIA_ROOT=tempfile.mkdtemp())`
 - Celery is never really called: `@patch("uploads.api.views.celery_upload_file_md5")`

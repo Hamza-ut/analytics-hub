@@ -35,9 +35,12 @@ class BaseAPITest(APITestCase):
 
 @override_settings(MEDIA_ROOT=tempfile.mkdtemp())
 class TestUpload(BaseAPITest):
+    """POST files/ → FileViewSet.create()"""
+
     def setUp(self):
         super().setUp()
-        self.url = reverse("uploads:file-create")
+        # upload uses the list URL (files/) with POST → create()
+        self.url = reverse("uploads:file-list")
 
     def test_requires_login(self):
         fake = SimpleUploadedFile("data.csv", b"a,b\n1,2\n")  # name + content (bytes)
@@ -50,7 +53,7 @@ class TestUpload(BaseAPITest):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.data["file"][0].code, "required")
 
-    def test_bad_file_extension_return_400(self):
+    def test_bad_file_extension_returns_400(self):
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.carol_token.key}")
         fake = SimpleUploadedFile("data.xlsx", b"a,b\n1,2\n")  # name + content (bytes)
         response = self.client.post(self.url, {"file": fake})
@@ -80,7 +83,9 @@ class TestUpload(BaseAPITest):
         self.assertEqual(response.status_code, 201)
 
 
-class TestFilesList(BaseAPITest):
+class TestFileList(BaseAPITest):
+    """GET files/ → FileViewSet.list()"""
+
     def setUp(self):
         super().setUp()
         self.url = reverse("uploads:file-list")
@@ -128,6 +133,8 @@ class TestFilesList(BaseAPITest):
 
 
 class TestFileDetail(BaseAPITest):
+    """GET files/<id>/ → retrieve(), DELETE files/<id>/ → destroy(), PUT/PATCH → 405"""
+
     def setUp(self):
         super().setUp()
         self.carol_file = File.objects.create(
@@ -203,9 +210,23 @@ class TestFileDetail(BaseAPITest):
             File.objects.filter(upload_id=self.carol_file.upload_id).exists()
         )
 
+    # ModelViewSet has update(), but http_method_names blocks PUT → 405
+    def test_update_not_allowed(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.carol_token.key}")
+        response = self.client.put(self.url, {})
+        self.assertEqual(response.status_code, 405)
+
+    # ModelViewSet has partial_update(), but http_method_names blocks PATCH → 405
+    def test_partial_update_not_allowed(self):
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.carol_token.key}")
+        response = self.client.patch(self.url, {})
+        self.assertEqual(response.status_code, 405)
+
 
 @override_settings(MEDIA_ROOT=tempfile.mkdtemp())
 class TestFileDownload(BaseAPITest):
+    """GET files/<id>/download/ → FileViewSet.download()  (@action, detail=True)"""
+
     def setUp(self):
         super().setUp()
         self.content = b"a,b\n1,2\n"
@@ -256,6 +277,8 @@ class TestFileDownload(BaseAPITest):
 
 
 class TestFileStats(BaseAPITest):
+    """GET files/stats/ → FileViewSet.stats()  (@action, detail=False)"""
+
     def setUp(self):
         super().setUp()
         # stats only reads the database → no real files needed, just rows with a known size
@@ -286,17 +309,20 @@ class TestFileStats(BaseAPITest):
     def test_user_counts_only_own_files(self):
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.carol_token.key}")
         response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["total_files"], 2)
         self.assertEqual(response.data["storage_used_bytes"], 300)
 
     def test_superuser_counts_all_files(self):
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.admin_token.key}")
         response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["total_files"], 3)
         self.assertEqual(response.data["storage_used_bytes"], 1300)
 
     def test_user_without_files_gets_zeros(self):
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.bob_token.key}")
         response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["total_files"], 0)
         self.assertEqual(response.data["storage_used_bytes"], 0)
